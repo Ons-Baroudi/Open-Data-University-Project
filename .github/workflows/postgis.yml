@@ -1,0 +1,53 @@
+name: PostgreSQL and PostGIS
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/postgresql/**'
+      - '.github/workflows/postgis.yml'
+  push:
+    paths:
+      - 'infrastructure/postgresql/**'
+      - '.github/workflows/postgis.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test setup and privileges in an isolated database
+        working-directory: infrastructure/postgresql
+        shell: bash
+        run: |
+          set -euo pipefail
+          db=$(docker run --detach --rm --network none \
+            -e POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            postgis/postgis:16-3.5)
+          trap 'docker stop "$db" >/dev/null' EXIT
+          # The temporary server used by initdb only listens on a Unix socket.
+          for attempt in {1..60}; do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d postgres; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d postgres
+          docker exec "$db" createdb -U postgres -T template0 dpe
+          sql() {
+            docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$1"
+          }
+          if sql postgres < bootstrap.sql; then
+            echo "Setup should refuse a different database"
+            exit 1
+          fi
+          sql dpe < bootstrap.sql
+          sql dpe < bootstrap.sql
+          sql dpe < verify.sql
+          sql dpe < verify.sql
