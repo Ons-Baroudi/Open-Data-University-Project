@@ -1,0 +1,4 @@
+site,annee,logements_enedis,logements_dpe,couverture,kwh_mesure,kwh_elec_dpe,part_chauffage_elec,etiquette
+S01,2025,20,10,0.5,3100,2900,0.8,C
+S02,2025,40,12,0.3,2300,2100,0.4,D
+S03,2025,25,10,0.4,1800,3900,0.3,E
