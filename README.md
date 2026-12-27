@@ -9,16 +9,15 @@ Ce projet relie, immeuble par immeuble, les DPE publiés par l'ADEME à l'élect
 ## Sommaire
 
 1. [Où en est le projet](#où-en-est-le-projet)
-2. [Jalons réalisés](#jalons-réalisés)
-3. [Jalons à venir](#jalons-à-venir)
-4. [Organisation du dépôt](#organisation-du-dépôt)
-5. [Les données](#les-données)
-6. [La chaîne de traitement](#la-chaîne-de-traitement)
-7. [Architecture](#architecture)
-8. [Lancer le pipeline](#lancer-le-pipeline)
-9. [Premiers résultats](#premiers-résultats)
-10. [Limites](#limites)
-11. [Équipe et méthode de travail](#équipe-et-méthode-de-travail)
+2. [Jalons](#jalons)
+3. [Organisation du dépôt](#organisation-du-dépôt)
+4. [Les données](#les-données)
+5. [La chaîne de traitement](#la-chaîne-de-traitement)
+6. [Architecture](#architecture)
+7. [Lancer le pipeline](#lancer-le-pipeline)
+8. [Premiers résultats](#premiers-résultats)
+9. [Limites](#limites)
+10. [Équipe et méthode de travail](#équipe-et-méthode-de-travail)
 
 ## Où en est le projet
 
@@ -35,43 +34,29 @@ Ce projet relie, immeuble par immeuble, les DPE publiés par l'ADEME à l'élect
 | Services API (Audit, Territoires, Prédiction) | ⏳ À faire |
 | Front branché sur les vraies données, déploiement | ⏳ À faire |
 
-## Jalons réalisés
+## Jalons
 
-### J0 · Lancement du projet (octobre 2026)
-Création du dépôt et de la structure initiale. Choix du défi DPE de l'Open Data University et du périmètre : la Haute-Garonne, les appartements, la part électrique de la consommation.
+Le détail de chaque jalon (objectif, travail réalisé, livrables, résultats) est dans **[JALONS.md](JALONS.md)**.
 
-### J1 · Exploration des données (novembre 2026)
-Cinq notebooks d'exploration, un par source puis un premier croisement : [`datalab/data_exploration_notebooks`](datalab/data_exploration_notebooks). Ce ne sont pas la bonne version de la chaîne : on les garde comme historique. Ils ont servi à comprendre chaque source (DPE, Enedis, BAN, BDNB), à repérer les colonnes utiles et les problèmes de qualité. Le premier croisement par adresse texte a montré ses limites et a lancé la refonte du jalon J3.
-
-### J2 · Projection des compétences (semaine 45)
-Cahier des charges, architecture visée (plan données et plan services, trois microservices derrière une gateway) et critères de vérification fixés à l'avance.
-
-### J3 · Refonte de la chaîne de traitement (14 décembre 2026)
-Six notebooks qui forment une chaîne complète, de la collecte au jeu final : [`datalab/notebooks`](datalab/notebooks). Les décisions clés :
-- **un DPE = un logement**, compté une seule fois par année avec son DPE le plus récent ;
-- un **mois pivot** (juillet) pour rattacher chaque DPE à la bonne année Enedis ;
-- la seule **part électrique** du DPE, ce que mesure le compteur ;
-- le **cadastre** pour regrouper les entrées d'une même résidence en un seul immeuble (site).
-
-Résultat : 7 150 lignes, 3 994 immeubles comparables, jointure validée par un test indépendant.
-
-### J4 · Base de données et contrôle qualité (15 décembre 2026)
-- [PR #1](https://github.com/Ons-Baroudi/Open-Data-University-Project/pull/1) : initialisation de PostGIS, rôles séparés pour le pipeline (écriture) et l'API (lecture seule), test automatique : [`infrastructure/postgresql`](infrastructure/postgresql).
-- [PR #2](https://github.com/Ons-Baroudi/Open-Data-University-Project/pull/2) : contrôle du jeu final avant publication (doublons, valeurs impossibles, couverture), tests automatiques : [`infrastructure/quality`](infrastructure/quality).
-
-### J5 · Présentation orale d'avancement (15 décembre 2026)
-Présentation à l'équipe enseignante des corrections apportées à la jointure.
-
-### J6 · Infrastructure et stockage (16 décembre 2026)
-- [PR #3](https://github.com/Ons-Baroudi/Open-Data-University-Project/pull/3) : les notebooks rangés dans `datalab/`.
-- Quatre VM sur OpenStack : gateway, datalab, stockage, services.
-- **Stockage S3 avec SeaweedFS** sur la VM stockage, à la place de MinIO, dont la version communautaire n'est plus distribuée depuis fin 2025. Les 8 fichiers Parquet y sont déposés : [`infrastructure/stockage`](infrastructure/stockage) et [`docs/acces_donnees.md`](docs/acces_donnees.md).
-
-### J7 · Article scientifique (17 décembre 2026)
-Article en anglais qui explique la méthode, l'architecture et l'application : [`docs/article`](docs/article).
-
-### J8 · Consolidation des compétences (semaine 51)
-Point d'étape individuel : ce qui a été réalisé, les écarts avec la projection et ce qu'ils nous ont appris.
+| Jalon | Période | Thème | État |
+|---|---|---|---|
+| J0 | octobre 2026 | Lancement du projet | ✅ |
+| J1 | novembre 2026 | Exploration des données | ✅ |
+| J2 | semaine 45 | Projection des compétences | ✅ |
+| J3 | 14 décembre 2026 | Refonte de la chaîne de traitement | ✅ |
+| J4 | 15 décembre 2026 | Base de données et contrôle qualité | ✅ |
+| J5 | 15 décembre 2026 | Présentation orale d'avancement | ✅ |
+| J6 | 16 décembre 2026 | Infrastructure et stockage (SeaweedFS) | ✅ |
+| J7 | 17 décembre 2026 | Article scientifique | ✅ |
+| J8 | semaine 51 | Consolidation des compétences | ✅ |
+| J9 | 27 décembre 2026 | Organisation du dépôt et documentation | ✅ |
+| J10 | | Chargement dans PostgreSQL/PostGIS | ⏳ |
+| J11 | | Modèle de prédiction | ⏳ |
+| J12 | | Services API | ⏳ |
+| J13 | | Front branché sur les données réelles | ⏳ |
+| J14 | | Déploiement | ⏳ |
+| J15 | | Mise à jour mensuelle automatique | ⏳ |
+| J16 | | Bilan individuel et soutenance finale | ⏳ |
 
 ### Maquette du front JusteDPE
 Deux pages sur données fictives : « Mon logement » compare l'estimation du DPE, la mesure Enedis et la prédiction ; « Mon territoire » montre une carte de l'écart entre DPE et mesure.
@@ -79,49 +64,6 @@ Deux pages sur données fictives : « Mon logement » compare l'estimation du DP
 | Mon logement | Mon territoire |
 |---|---|
 | ![Page Mon logement](docs/article/figures/front_logement.png) | ![Page Mon territoire](docs/article/figures/front_territoire.png) |
-
-## Jalons à venir
-
-### J9 · Chargement des données dans PostgreSQL/PostGIS
-**Responsable :**
-**Date prévue :**
-**Livrables :**
-**Résultat :**
-
-### J10 · Modèle de prédiction
-**Responsable :**
-**Date prévue :**
-**Livrables :**
-**Résultat :**
-
-### J11 · Services API (Audit, Territoires, Prédiction)
-**Responsable :**
-**Date prévue :**
-**Livrables :**
-**Résultat :**
-
-### J12 · Front branché sur les données réelles
-**Responsable :**
-**Date prévue :**
-**Livrables :**
-**Résultat :**
-
-### J13 · Déploiement (Docker, gateway Nginx en HTTPS)
-**Responsable :**
-**Date prévue :**
-**Livrables :**
-**Résultat :**
-
-### J14 · Mise à jour mensuelle automatique du pipeline
-**Responsable :**
-**Date prévue :**
-**Livrables :**
-**Résultat :**
-
-### J15 · Bilan individuel et soutenance finale
-**Date prévue :**
-**Livrables :**
-**Résultat :**
 
 ## Organisation du dépôt
 
@@ -135,6 +77,7 @@ Deux pages sur données fictives : « Mon logement » compare l'estimation du DP
 │   ├── quality/            contrôle du jeu final avant publication, avec tests
 │   └── stockage/           installation du stockage S3 SeaweedFS sur la VM stockage
 ├── services/               futurs services API (Audit, Territoires, Prédiction)
+├── JALONS.md               suivi détaillé des jalons, réalisés et à venir
 ├── docs/
 │   ├── acces_donnees.md    tutoriel : lire les données depuis datalab ou services
 │   └── article/            article scientifique (PDF, source LaTeX et figures)
