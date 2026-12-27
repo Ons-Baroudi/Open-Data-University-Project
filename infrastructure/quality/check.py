@@ -127,7 +127,7 @@ def validate(rows, columns):
 
 
 def require_valid(frame):
-    """Appeler juste avant l'écriture du DataFrame pandas dans MinIO ou PostgreSQL."""
+    """Appeler juste avant l'écriture du DataFrame pandas dans le stockage S3 (SeaweedFS) ou PostgreSQL."""
     report = validate(frame.to_dict(orient="records"), frame.columns)
     if not report.ok:
         raise ValueError(json.dumps(report.summary(), ensure_ascii=False))

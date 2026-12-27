@@ -218,4 +218,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-data_exploration_notebooks/data/
+
+# Données du projet : elles vivent dans le stockage S3, jamais dans le dépôt
+datalab/data_exploration_notebooks/data/
+data/
+*.parquet
+*.csv.gz
+
+# Secrets (clés S3, mots de passe PostgreSQL)
+*.env
+secrets/
