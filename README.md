@@ -1,4 +1,4 @@
-# JusteDPE : le DPE face à la consommation électrique réelle
+#  le DPE face à la consommation électrique réelle
 
 **Open Data University Challenge, défi DPE · INSA Toulouse, 5SDBD · 2026-2027**
 
