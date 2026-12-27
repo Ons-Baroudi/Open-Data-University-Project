@@ -1,0 +1,333 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{mathptmx}
+\usepackage[scaled=0.9]{helvet}
+\usepackage{microtype}
+\usepackage[top=2.4cm,bottom=2.6cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{0pt}
+\linespread{1.08}
+\setlength{\emergencystretch}{3em}
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=6pt}
+\setlength{\textfloatsep}{14pt}
+\setlength{\floatsep}{12pt}
+\setlength{\intextsep}{12pt}
+
+% Section headings
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{16pt}{6pt}
+\titlespacing*{\subsection}{0pt}{11pt}{4pt}
+
+\pagestyle{plain}
+
+\begin{document}
+
+% ---------------- Title block ----------------
+\thispagestyle{plain}
+\begin{center}
+{\LARGE\bfseries From DPE Estimates to Real Electricity Use\par}
+\vspace{6pt}
+{\large Revealing the real electricity consumption of apartment buildings in Haute-Garonne\par}
+\vspace{14pt}
+{\normalsize Ons Baroudi \quad Melwan Koutaine \quad Lélia Keizer\\[2pt] Abdelkader El Akoum \quad Léo Dalquier \quad Ilef Boubakri\par}
+\vspace{4pt}
+{\small\itshape INSA Toulouse, 5SDBD (Distributed Systems and Big Data)\par}
+{\small Open Data University Challenge \quad December 2026\par}
+\end{center}
+\vspace{8pt}
+
+\begin{center}\textbf{Abstract}\end{center}
+\vspace{-4pt}
+\begin{list}{}{\setlength{\leftmargin}{1.2cm}\setlength{\rightmargin}{1.2cm}}\item[]\small
+In France, a single letter from A to G now decides whether a home can be rented. Yet this letter is only an estimate, and the real consumption of households often tells a different story. What if anyone could type an address and see how much electricity a building really uses? This paper shows how we brought the official estimates and the real measurements together, and how we turned this link into a tool for citizens and cities.
+
+\smallskip\noindent\textbf{Keywords:} energy performance certificate, open data, electricity consumption, data integration, cadastre, OpenStack.
+\end{list}
+\vspace{6pt}
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+
+Housing is at the centre of the French energy transition, and the energy performance certificate, known as the DPE, has become its main instrument. For every dwelling that is sold or rented, a certified assessor computes an estimated energy consumption and assigns a label from A to G. This label is no longer a simple piece of information: the Climate and Resilience Law of 2021 uses it to decide whether a dwelling may be rented at all, by progressively excluding G-rated dwellings from the rental market in 2025 and F-rated dwellings in 2028~\cite{climat}. In other words, a single estimate now carries legal and financial consequences for millions of owners and tenants.
+
+The difficulty is that this estimate is not a measurement. The DPE is computed from the features of the building, such as its walls, windows and heating system, under standard conditions of use, and it therefore ignores how people actually live in it. The French Council of Economic Analysis studied this gap with real energy expenses and found that the difference in actual consumption between an AB-rated and a G-rated dwelling is six times smaller than the difference predicted by the DPE~\cite{cae2023}. A second study by the same council went further and found statistical signs that DPE labels are manipulated around the thresholds that decide whether a dwelling can be rented~\cite{cae2024}. Taken together, these results show that the DPE label is not a reliable picture of what a household will really consume.
+
+Real data, however, does exist. Enedis, the operator of the electricity distribution network, publishes every year the electricity consumed at each residential address of ten dwellings or more~\cite{enedis}, while ADEME publishes every DPE issued since July 2021~\cite{ademe}. The problem is that nobody can easily put the two side by side, because the two datasets describe different objects and share no common identifier. This is precisely the gap our project addresses.
+
+% =====================================================================
+\section{Aim of the project}
+% =====================================================================
+
+Our aim is to make the real electricity consumption of a building visible next to its DPE estimate, and to use this link to predict the consumption of each dwelling. We designed the project with two kinds of users in mind. The first are individuals: a person who wants to buy or rent an apartment today only sees a label, whereas we want them to be able to type an address and see how much electricity the building really consumes. The second are organisations, such as local authorities and social landlords, which plan renovation programmes on the basis of DPE labels; if they can see where real consumption is highest, they can direct their limited budgets to the buildings that need it most.
+
+Reaching this aim requires a foundation that did not exist at the start of the project, namely a single dataset in which each row places the measured and the estimated consumption of the same building, for the same year, side by side. Building this dataset correctly turned out to be the core of our work, and the next section explains how we did it.
+
+% =====================================================================
+\section{Data and method}\label{sec:method}
+% =====================================================================
+
+\subsection{Working environment}
+
+We carried out the data work on a datalab, in Jupyter notebooks, with each notebook covering one stage of the processing. A first lesson came early and shaped the rest of the project: our data was initially stored on the disk of the Jupyter service, and we lost all of it when the service was deleted. From then on, we stored every file in S3 object storage, so that each notebook reads its input from S3 and writes its output back to S3 in Parquet format. As a result, no stage depends on a single machine, and any member of the team can rerun or inspect any stage.
+
+\subsection{Three complementary data sources}
+
+We focused on three datasets, because each of them holds one piece of the answer and none of them is sufficient alone.
+
+The DPE dataset published by ADEME~\cite{ademe} contains one row per diagnosis, that is, one dwelling assessed on one date. From this dataset, we needed the identifier of the address in the National Address Base (\texttt{identifiant\_ban}), the floor and the living area, which allow us to recognise an apartment, the date of the diagnosis, the label, the main heating energy and the estimated consumption of each energy used in the dwelling. After filtering on Haute-Garonne and on apartments, this dataset contains 260,317 diagnoses.
+
+The Enedis dataset~\cite{enedis} contains one row per address and per year, from 2018 to 2025. For each address, it gives the number of dwellings and the total electricity they consumed during the year, as measured by the meters. In Haute-Garonne, it contains 85,436 rows. Unlike the DPE, it describes a whole building and not a single dwelling, and it only covers addresses with at least ten dwellings.
+
+Finally, the National Address Base (BAN)~\cite{ban} contains one row per address in France. We needed it for two reasons: it gives every address an official identifier, which can connect the two other datasets, and its column \texttt{cad\_parcelles} gives the cadastral parcels on which each address stands. This second piece of information later proved decisive. For Haute-Garonne, the BAN contains 458,432 addresses, 74\% of which have at least one parcel.
+
+\subsection{Data exploration: the longest phase of the project}
+
+Before linking anything, we had to understand our datasets in detail, and this exploration took us more time than any other phase. We first narrowed the scope to Haute-Garonne and to apartments, since Enedis does not publish individual houses. We then went through the 226 columns of the DPE one by one and kept only 21 of them, namely those that identify the dwelling, locate it or describe its electricity consumption. We deliberately left out everything that an electricity meter cannot measure, such as greenhouse gas emissions (\texttt{emission\_ges\_5\_usages}), costs in euros (\texttt{cout\_total\_5\_usages}) or details on wall insulation.
+
+The end of this exploration brought results we did not expect. Our first attempt to compare DPE and Enedis gave numbers that could not match at all, and in one case we found 17 DPE records for what looked like a single dwelling. Rather than treating this as a dead end, we used it as a turning point and went back to the attributes of the DPE. We then understood that a dwelling can receive a DPE for a sale, another one for a rental, and a new one after renovation works, and that when a DPE is redone, a new row is added at the same address while the old one is never deleted. Worse still, the same dwelling can have two DPE in the same year. Counting DPE rows therefore meant counting some apartments several times, which explained a large part of the mismatch.
+
+A second difficulty came from the scale of the two datasets. A DPE describes one apartment inside a building, whereas Enedis publishes one value for a whole address of at least ten dwellings. In addition, the DPE adds up all the energies used in the dwelling, while the meter only measures electricity: for an apartment heated with gas, for example, the DPE announces 8,296\,kWh in total, of which only 275\,kWh are electricity. Comparing these two numbers directly could never work.
+
+The most striking discovery came when we reached the parcel column of the BAN. We realised that several addresses can stand on the same parcel, because a single residence often has several entrances, each with its own street number. Enedis may thus publish the consumption of a building at number 6, while the DPE of its apartments are registered at number 8. A join on identical addresses silently loses these cases. In the same spirit, we noticed that Enedis sometimes splits one building into two rows: at 34 route de Fronton in Aucamville, a single row of 51 dwellings until 2020 becomes, from 2021 onwards, two rows of 15 and 36 dwellings, attached to two different statistical districts.
+
+Graphs guided us throughout this phase. Figure~\ref{fig:hist} shows the electricity measured per dwelling by Enedis, and its shape caught our attention immediately: the distribution has two peaks, one near 1,500\,kWh and one near 4,000\,kWh per year. This suggested two families of buildings, with and without electric heating, and it told us that the heating energy recorded in the DPE would be a key variable, both to understand the data and later to validate our join.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{enedis_histogramme.png}
+\caption{Electricity measured per dwelling and per year by Enedis in Haute-Garonne (84,816 address-years). The two peaks suggest two families of buildings.}
+\label{fig:hist}
+\end{figure}
+
+\subsection{One row per apartment and per year}
+
+Once these findings were clear, the rest of the work became much easier, because each finding pointed to a precise decision. On the DPE side, our first decision was to count apartments rather than diagnoses. Since the DPE has no apartment number, we built one by combining the address, the address complement, the floor and the rounded living area; two DPE with the same identifier describe the same apartment. With this identifier, the 260,317 diagnoses correspond to 157,403 different apartments.
+
+Our second decision was to give each DPE the right year. Enedis reports consumption over a full calendar year, whereas a DPE has an exact date, so we needed a rule to decide which Enedis year a DPE should be compared with. We chose July as a pivot month: a DPE issued between January and June is compared with the consumption of the same year, and a DPE issued between July and December with the consumption of the following year, since it describes the dwelling for most of that year. For each year, each apartment then keeps only its most recent DPE, which solves the problem of apartments with several diagnoses, and we verified that no apartment appears twice in the same year. Finally, we kept only the electricity part of each DPE, by adding up the consumption of the energies whose type is electricity, so that the DPE side measures the same thing as the meter.
+
+Figure~\ref{fig:annee} shows the outcome of these decisions. The number of apartments with a known DPE starts in 2022, because the current DPE method only exists since July 2021, and it grows every year as more dwellings are sold or rented. On the Enedis side, in parallel, we added up the rows that share the same address and year, which brings split buildings such as 34 route de Fronton back to a single row, and we computed the consumption per dwelling. This leaves 84,816 rows for 12,525 addresses.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{dpe_par_annee.png}
+\caption{Number of apartments with a known DPE, per Enedis year.}
+\label{fig:annee}
+\end{figure}
+
+\subsection{From addresses to buildings with the cadastre}
+
+At this stage, both sides were clean, but they still could not be joined, because Enedis has no address identifier. The BAN gave us the missing link in two steps. In the first step, we built the same normalised key on both sides, made of the municipality code, the street number, the repetition index and the street name, and we joined Enedis to the BAN on this key. In this way, 92.6\% of the Enedis addresses (11,595 out of 12,525) received their official identifier, which the DPE already had.
+
+In the second step, we used the cadastral parcels to move from addresses to buildings. Since two addresses on the same parcel belong to the same building, we grouped all the addresses linked by shared parcels into a single entity that we call a \emph{site}, named after its smallest parcel number. The grouping is transitive: if address A shares a parcel with address B, and B shares another parcel with C, then A, B and C form one site. For example, 6 and 8 Mail de l'Albatros in L'Union stand on the same parcel and become one site. Overall, the 30,203 addresses we needed form 25,447 sites, and 2,219 of these sites gather several addresses.
+
+\subsection{The join between Enedis and the DPE}
+
+Thanks to the sites, every DPE and every Enedis row can now be attached to a building. However, the two sides still do not express the same quantity, so we brought them to the same level, one row per site and per year, before joining them. On the Enedis side, we add up the consumption and the number of dwellings of all the addresses of a site, and we divide the first sum by the second, which gives the \emph{measured} consumption per dwelling. We use a sum here because Enedis already provides totals per address. On the DPE side, by contrast, we take the mean of the electricity consumption of the apartments of the site that have a DPE, which gives the \emph{estimated} consumption per dwelling, together with the median label and the share of electrically heated apartments. We use a mean here because each DPE describes one apartment and only part of the apartments have one.
+
+We then join the two sides on the pair formed by the site and the year. Because an average computed on two apartments cannot represent a building of fifty, we keep a building-year only if at least five apartments have a DPE and if these apartments represent between 25\% and 120\% of the dwellings counted by Enedis. Figure~\ref{fig:entonnoir} shows how many building-years remain after each of these conditions. Most of the losses come from buildings without any DPE, which is expected, since the DPE only covers apartments that have been sold or rented since 2021.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{entonnoir_jointure.png}
+\caption{Enedis building-years kept at each step of the join, for 2022 to 2025.}
+\label{fig:entonnoir}
+\end{figure}
+
+Figure~\ref{fig:cadastre} measures what the cadastre brought to the join. Among the DPE kept in the final dataset, 5,745, that is 4\%, are linked to Enedis only because they stand at another entrance of the same building. Without the parcel, these diagnoses would have been silently lost.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{apport_cadastre.png}
+\caption{Origin of the DPE kept in the join: same address as Enedis, or another entrance of the same building found through the parcel.}
+\label{fig:cadastre}
+\end{figure}
+
+\subsection{The transformation pipeline}
+
+Figure~\ref{fig:pipeline} summarises the whole chain of transformations. A first notebook downloads the three raw files. The DPE file \texttt{dpe\_brut} then becomes \texttt{dpe\_logement\_annee}, with one row per apartment and per year, while the Enedis file \texttt{enedis\_brut} becomes \texttt{enedis\_adresse\_annee}, with one row per address and per year. The BAN is used twice: it first links each Enedis address to its official identifier in \texttt{enedis\_vers\_ban}, and it then links each address to its site in \texttt{adresse\_vers\_site}. The last notebook joins the Enedis rows with \texttt{enedis\_vers\_ban} and then with \texttt{adresse\_vers\_site}, attaches the DPE to the same sites, and finally joins the two sides into \texttt{croisement\_site\_annee}. Figure~\ref{fig:huit} shows these eight files in our S3 storage.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  raw/.style={draw, rounded corners, fill=gray!12, minimum width=2.2cm, minimum height=0.8cm, font=\footnotesize\ttfamily},
+  mid/.style={draw, rounded corners, fill=white, minimum width=3.7cm, minimum height=0.8cm, font=\footnotesize\ttfamily},
+  fin/.style={draw, very thick, rounded corners, fill=gray!15, minimum width=3.4cm, minimum height=1cm, font=\footnotesize\ttfamily},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  ln/.style={thick},
+  tr/.style={font=\scriptsize, align=center, inner sep=1.5pt}]
+  \node[raw] (dpeb) at (0,0) {dpe\_brut};
+  \node[raw] (enb) at (0,-2.0) {enedis\_brut};
+  \node[raw] (banb) at (0,-4.6) {ban\_brut};
+  \node[mid] (dpel) at (5.8,0) {dpe\_logement\_annee};
+  \node[mid] (ena) at (5.8,-2.0) {enedis\_adresse\_annee};
+  \node[mid] (evb) at (5.8,-3.9) {enedis\_vers\_ban};
+  \node[mid] (avs) at (5.8,-5.4) {adresse\_vers\_site};
+  \node[fin] (cro) at (12.9,-2.7) {croisement\_site\_annee};
+  % 01 and 02
+  \draw[arr] (dpeb) -- node[tr,above]{\textbf{01} one ID per apartment,\\July pivot, latest DPE} node[tr,below]{electricity only} (dpel);
+  \draw[arr] (enb) -- node[tr,above]{\textbf{02} merge split rows} node[tr,below]{kWh per dwelling} (ena);
+  % 03
+  \draw[arr] (ena.south) -- node[tr,right]{addresses\\to match} (evb.north);
+  \draw[ln] (banb.east) -- (1.7,-4.6);
+  \draw[arr] (1.7,-4.6) |- node[tr,pos=0.75,above]{\textbf{03} match on\\address key} (evb.west);
+  \draw[arr] (1.7,-4.6) |- node[tr,pos=0.75,below]{\textbf{03} shared parcels\\$\rightarrow$ sites} (avs.west);
+  % 04
+  \def\bx{8.2}
+  \foreach \n in {dpel,ena,evb,avs} {\draw[ln] (\n.east) -- (\bx,0 |- \n.east);}
+  \draw[ln] (\bx,0) -- (\bx,-5.4);
+  \draw[arr] (\bx,-2.7) -- node[tr,above]{\textbf{04} Enedis: sum} node[tr,below]{DPE: mean\\join on (site, year)} (cro.west);
+\end{tikzpicture}
+\caption{Transformation pipeline. Each arrow gives the notebook number and the transformation it applies.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{huit_datasets.png}
+\caption{The eight Parquet files produced by the pipeline, stored in our S3 bucket.}
+\label{fig:huit}
+\end{figure}
+
+The final dataset contains 7,150 rows, one per building and per year, which cover 3,994 different buildings. The number of comparable buildings grows from 111 in 2022 to 812 in 2023, 2,320 in 2024 and 3,907 in 2025, following the growth in the number of DPE. In a typical building, about 40\% of the dwellings have a DPE. Figure~\ref{fig:final} shows the first rows: in 2024, for instance, the building \texttt{310022000AB0001} has 41 dwellings, a measured consumption of 3,275\,kWh per dwelling and an estimated consumption of 3,366\,kWh, with a median label C and electric heating in all its diagnosed apartments.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{dataset_final.png}
+\caption{First rows of the final dataset \texttt{croisement\_site\_annee}.}
+\label{fig:final}
+\end{figure}
+
+\subsection{Validation of the join}
+
+A join can run without any error and still link the wrong buildings, so we needed a way to check ours that did not depend on the join itself. We relied on the fact that the DPE and the Enedis meter are produced completely independently: the DPE states how a dwelling is heated, while the meter measures the electricity it uses. If our join linked buildings at random, the buildings that the DPE describes as electrically heated would not consume more electricity at the meter than the others.
+
+The data shows the opposite. In 2025, the 2,370 buildings where at least half of the diagnosed apartments are heated with electricity have a median measured consumption of 3,182\,kWh per dwelling, compared with 1,536\,kWh for the 1,537 other buildings, which is 2.1 times more. Two independent sources therefore agree, which shows that the join connects the right buildings. These two values also match the two peaks we had observed in Figure~\ref{fig:hist}, which closes the loop opened during the exploration.
+
+With this validated dataset, the project is ready for its most important step, the training of a model that predicts the consumption of each dwelling. Before that, however, the data has to be stored in a place where the model and the application can reach it, which is the role of our infrastructure.
+
+% =====================================================================
+\section{Infrastructure and application}
+% =====================================================================
+
+\subsection{Architecture}
+
+We deployed the project on four virtual machines of the INSA OpenStack cloud, all connected to a private network (Figure~\ref{fig:openstack}). We gave each machine a single role, so that heavy computation, data storage and the services used by the public never slow each other down. Figure~\ref{fig:archi} shows how data flows between them.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{openstack_instances.png}
+\caption{The four virtual machines of the project on OpenStack.}
+\label{fig:openstack}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  vm/.style={draw, rounded corners, fill=white, minimum width=3.4cm, minimum height=1.3cm, align=center, font=\small},
+  ext/.style={draw, dashed, rounded corners, minimum width=2.6cm, minimum height=1cm, align=center, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center}]
+  \node[ext] (users) {Users\\(browser)};
+  \node[vm, right=1.5cm of users] (gw) {\textbf{gateway}\\Nginx, SSH bastion};
+  \node[vm, right=1.5cm of gw] (svc) {\textbf{services}\\front-end, Python API\\PostgreSQL/PostGIS};
+  \node[vm, below=1.4cm of svc] (sto) {\textbf{stockage}\\SeaweedFS (S3)};
+  \node[vm, left=1.5cm of sto] (dl) {\textbf{datalab}\\notebooks, model};
+  \node[ext, left=1.5cm of dl] (open) {Open data\\ADEME, Enedis, BAN};
+  \draw[arr] (users) -- node[lab, above]{HTTPS} (gw);
+  \draw[arr] (gw) -- node[lab, above]{proxy} (svc);
+  \draw[arr] (open) -- node[lab, above]{once a\\month} (dl);
+  \draw[arr] (dl) -- node[lab, above]{Parquet} (sto);
+  \draw[arr] (sto) -- node[lab, right]{load} (svc);
+\end{tikzpicture}
+\caption{Architecture and data flow. Only the gateway is reachable from outside the private network.}
+\label{fig:archi}
+\end{figure}
+
+Each machine corresponds to a stage of the work described in Section~\ref{sec:method}. The datalab, with 8 processors and 8\,GB of memory, runs the notebooks: it downloads the open data, transforms it, and will train the model and compute the predictions. The storage machine, much smaller with 1\,GB of memory, keeps every Parquet file, from the raw data to the final dataset and, later, the predictions. The services machine, with the same size as the datalab, loads the final dataset into a PostgreSQL database with the PostGIS extension and runs both the API and the front-end. Finally, the gateway is the single entry point of the system: it serves as an SSH bastion for the team and as an HTTPS reverse proxy for users. Separating computation from storage means that the datalab can be rebuilt at any time without losing data, which is exactly the problem we faced at the beginning of the project, while keeping the database next to the API avoids a network round trip on every request.
+
+\subsection{The storage machine}
+
+We first planned to use MinIO, a well-known S3 server. However, its community edition stopped publishing ready-to-use binaries in October 2025 and is no longer maintained, so we chose SeaweedFS~\cite{seaweedfs}, an open-source server that speaks the same S3 protocol. Because of this compatibility, the code that read our data on the datalab works unchanged; only the address of the storage changes.
+
+Setting up this machine taught us to watch resources closely. When we first connected to it, only 117\,MB of its 961\,MB of memory were free, and we traced this to the remote server of our code editor, VS Code, which alone used about 650\,MB. We therefore worked in a plain SSH terminal on this machine, and we added 1\,GB of swap inside its existing disk, which protects the server against a memory shortage without requesting any additional cloud resource. We then installed SeaweedFS as a system service, so that it restarts by itself after a crash or a reboot, and we protected its S3 interface with an access key, so that only the programs of the team can read or write. Finally, we copied the eight Parquet files into a bucket named \texttt{projet-dpe} and checked that both the datalab and the services machine can reach it, while the storage remains invisible from the Internet.
+
+Once running, SeaweedFS uses only 30\,MB of memory. Internally, it groups files into large volumes and keeps a directory that maps each file name to its position inside a volume, as Figure~\ref{fig:seaweed} shows. This design lets it retrieve any file with a single disk read, even with millions of files, and it allows us to add storage machines later without changing our code.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.4\textwidth]{seaweedfs_volumes.png}
+\caption{Content of \texttt{/data/seaweedfs} on the storage machine. Our 38\,MB of Parquet files are stored in the volumes \texttt{projet-dpe\_5} to \texttt{projet-dpe\_10}, and \texttt{filerldb2} holds the directory of file names.}
+\label{fig:seaweed}
+\end{figure}
+
+\subsection{Back-end and front-end}
+
+We chose Python for the back-end, with the FastAPI framework, for two reasons that follow directly from the rest of the project. First, our data pipeline and our model are written in Python, so the API can load the trained model directly, without any conversion step. Second, FastAPI checks the type of every request and generates the documentation of the API automatically, which makes it easier for the whole team to test it. The API reads its data from PostgreSQL with PostGIS, which answers address searches and map queries efficiently.
+
+The front-end is written in plain HTML, CSS and JavaScript, without a framework, so that the pages remain light on any device. Its first page, \emph{My home}, is designed for individuals (Figure~\ref{fig:front1}). The user types an address, and the page shows the building with its DPE label, its number of dwellings, its construction year and its heating system. Next to it, three bars compare the electricity estimated by the DPE, the electricity measured by Enedis and the prediction of our model, so that the gap between the official label and reality becomes visible at a glance. When this gap is large, the page says so explicitly, and a third panel explains the prediction by showing which features of the building, such as its construction year or its electric heating, raise or lower the expected consumption.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{front_logement.png}
+\caption{The \emph{My home} page (mock data): the building, the comparison between the DPE estimate, the Enedis measurement and the model prediction, and the explanation of the prediction.}
+\label{fig:front1}
+\end{figure}
+
+Its second page, \emph{My territory}, is designed for organisations (Figure~\ref{fig:front2}). It displays a two-dimensional hexagonal map of Haute-Garonne, in which each cell is coloured according to the median gap between the DPE and the measured consumption, with filters by area, by indicator and by statistical district. Cells without enough measurements are shown in grey, so that the map never suggests a conclusion the data cannot support. In this way, a local authority can see immediately where real consumption departs most from the labels, and then export the list of addresses to target. Both pages currently run on mock data while the API is being connected to the database.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{front_territoire.png}
+\caption{The \emph{My territory} page (mock data): hexagonal map of the median gap between the DPE and the measured consumption.}
+\label{fig:front2}
+\end{figure}
+
+\subsection{How the application works}
+
+Putting these pieces together, a request follows a simple path. When a user types an address in the browser, the request reaches the gateway over HTTPS, and the gateway forwards it to the services machine. There, the API finds the building of this address in the database and returns its measured consumption, its DPE estimate and the predicted consumption per dwelling, which the front-end then displays and places on the map. Behind the scenes, the datalab refreshes the data once a month and writes the new files to the storage machine, from which the services machine reloads them into the database. In this way, the user always queries data that has been cleaned and validated by the same pipeline.
+
+% =====================================================================
+\section{Our solution and its eco-design}
+% =====================================================================
+
+Our ambition is to build something useful for people, and not only a technical exercise. For a buyer or a tenant, the application replaces a single label with a measured fact: before signing, they can see how much electricity the building really consumes and how much their dwelling is likely to consume. For an owner, it offers a comparison with similar buildings, which helps decide whether a renovation is worth it. For local authorities and social landlords, it turns a list of labels, which can be unreliable, into a map of measured consumption, so that renovation budgets go first to the buildings where real consumption is highest. At the same time, we are aware that a gap between the DPE and the meter does not prove that a DPE is wrong, since it can also reflect the habits of the residents. The application therefore presents its results as indicators that call for a closer look, never as a judgement on owners or residents.
+
+A tool that promotes energy savings should not waste energy itself, and this principle guided several of our choices. We store all data in compressed Parquet, so that the whole project, raw data included, takes 38\,MB. We limited the scope to the data we actually need, namely one department, apartments only and 21 of the 226 DPE columns, which reduces what we download, store and process. We placed the storage on a small machine with a server that uses 30\,MB of memory, rather than on an oversized machine running all the time. Each notebook writes its result once, so that later stages never recompute earlier ones. We also set the refresh rhythm to once a month: Enedis publishes its data once a year and new DPE arrive continuously, so a monthly update keeps the application current without useless processing. For the prediction, we will start with a light model, a decision tree, which is fast to train and to query, and we will only consider heavier models if they bring a clear gain. Finally, a front-end without a framework keeps the pages small and quick to load.
+
+\section{Limitations and future work}
+
+Our results also have limits, which point to the next steps. Since Enedis does not publish addresses with fewer than ten dwellings, individual houses remain outside our scope. Moreover, Enedis gives one value per address, so we compare averages per building rather than individual dwellings, and in a typical building only about 40\% of the dwellings have a DPE. DPE issued after June 2025 belong to 2026, which Enedis has not published yet, so they cannot be used for now. Finally, our dataset currently describes each building with only four variables, which is little for a prediction model. Our next steps follow from these limits: we will load the dataset into the database, enrich it with more DPE information per building, such as the living area and the construction period, train the prediction model on buildings it has never seen, and connect the application to real data.
+
+% =====================================================================
+\section{Conclusion}
+% =====================================================================
+
+The DPE has become the reference that decides how French housing is rated, rented and renovated, yet its estimates can be far from what households really consume. In this project, we linked the DPE to the electricity measured by Enedis, building by building. Most of our effort went into understanding the data, and each surprise led to a decision: because a dwelling can have many DPE, we count each apartment once per year; because a DPE has a date and Enedis a calendar year, we use a July pivot month; because the meter only measures electricity, we keep only the electricity of the DPE; and because a residence has several entrances, we group addresses into buildings with the cadastre. The result is a dataset of 3,994 buildings, validated by an independent test and stored on our own infrastructure. Our next goal is to turn it into a prediction model and an application, so that anyone can type an address and see how much electricity a building really uses.
+
+% =====================================================================
+\begin{thebibliography}{9}
+\bibitem{climat} French Republic, \emph{Law no.~2021-1104 of 22 August 2021 on combating climate change and strengthening resilience to its effects} (Climate and Resilience Law).
+\bibitem{cae2023} French Council of Economic Analysis (CAE), Focus no.~103 on the gap between theoretical and actual energy consumption of housing, January 2023. \url{https://www.cae-eco.fr/staticfiles/pdf/focus-103-dpe-230110.pdf}
+\bibitem{cae2024} French Council of Economic Analysis (CAE), Focus no.~105 on the reliability of energy performance certificates, June 2024. \url{https://cae-eco.fr/static/pdf/focus-105-fiabilite-dpe-240626.pdf}
+\bibitem{ademe} French Agency for Ecological Transition (ADEME), \emph{Energy performance certificates of existing dwellings since July 2021} (dataset \texttt{dpe03existant}). \url{https://data.ademe.fr/datasets/dpe03existant}
+\bibitem{enedis} Enedis, \emph{Annual residential electricity consumption by address}, open dataset, data.gouv.fr. \url{https://www.data.gouv.fr/fr/datasets/consommation-annuelle-residentielle-par-adresse}
+\bibitem{ban} French National Address Base (Base Adresse Nationale), open dataset. \url{https://adresse.data.gouv.fr}
+\bibitem{seaweedfs} SeaweedFS, \emph{A distributed storage system with an S3-compatible interface}. \url{https://github.com/seaweedfs/seaweedfs}
+\end{thebibliography}
+
+\end{document}

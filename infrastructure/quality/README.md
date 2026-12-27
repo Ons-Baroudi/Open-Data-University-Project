@@ -43,7 +43,7 @@ ecrire(croise, "croisement_site_annee")
 
 Une exception interrompt cette cellule si le lot est invalide. Dans un traitement
 automatique, laisser remonter l'exception et interrompre les étapes suivantes.
-Pour vérifier le fichier local téléchargé depuis MinIO avant le chargement SQL,
+Pour vérifier le fichier local téléchargé depuis le stockage SeaweedFS avant le chargement SQL,
 installer `pyarrow` et ajouter cette commande au script d'exécution :
 
 ```bash
